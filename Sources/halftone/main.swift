@@ -6,7 +6,7 @@ halftone: ASCII-halftone wallpaper renderer
 USAGE
   halftone live   [key=value ...]                 Animated wallpaper behind the desktop icons (all displays)
   halftone render [key=value ...] [options]       Render one frame to PNG
-      --out FILE        output path (default: out/<source>-halftone.png)
+      --out FILE        output path (default: out/<source>-halftone.png next to the config)
       --size WxH        pixel size (default: main display's native pixels)
       --time SECONDS    point in the sweep loop to capture (default: 0, no band on screen)
       --set-wallpaper   also set the PNG as the static desktop picture on all displays
@@ -15,10 +15,10 @@ USAGE
   halftone config                                 Show the effective settings and config path
 
 GLOBAL
-  --config FILE     config file (default: $HALFTONE_CONFIG or ~/.config/halftone/config.json)
+  --config FILE     config file (default: $HALFTONE_CONFIG or ./halftone.json)
 
 EXAMPLES
-  halftone set source=~/Pictures/raycast/cube_prod.heic text="Ship it"
+  halftone set source=cube_prod.heic text="Ship it"
   halftone render text="Hello" --size 5120x2880 --out hello.png
   halftone render source=loupe.heic --time 3.5
 """
@@ -96,7 +96,8 @@ do {
         let srcURL = store.resolve(cfg.source)
         let renderer = try Renderer(config: cfg, sourceURL: srcURL)
         let (w, h) = size ?? mainDisplayPixels()
-        let out = URL(fileURLWithPath: outPath ?? "out/\(srcURL.deletingPathExtension().lastPathComponent)-halftone.png")
+        let out = outPath.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
+            ?? store.url.deletingLastPathComponent().appendingPathComponent("out/\(srcURL.deletingPathExtension().lastPathComponent)-halftone.png")
         try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
         try renderer.renderPNG(width: w, height: h, time: time, to: out)
         print("wrote \(out.path) (\(w)x\(h))")

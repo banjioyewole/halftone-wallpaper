@@ -1,0 +1,6 @@
+#!/bin/zsh
+# Runs the built tool with this folder's halftone.json, so nothing is written outside the folder.
+REPO="${0:A:h}"
+BIN="$REPO/.build/release/halftone"
+[[ -x "$BIN" ]] || { echo "not built yet: run  swift build -c release  in $REPO" >&2; exit 1; }
+HALFTONE_CONFIG="$REPO/halftone.json" exec "$BIN" "$@"

@@ -71,8 +71,7 @@ struct ConfigStore {
 
     static var defaultURL: URL {
         if let env = ProcessInfo.processInfo.environment["HALFTONE_CONFIG"] { return URL(fileURLWithPath: env) }
-        return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config/halftone/config.json")
+        return URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("halftone.json")
     }
 
     static func defaultsDict() -> [String: Any] {

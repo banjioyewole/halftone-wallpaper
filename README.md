@@ -4,29 +4,29 @@ Turns any image into the ASCII-halftone style of `ascii_halftone.png`: a grid of
 
 ## Quick start
 
+Everything stays in this folder: the build goes in `.build/`, settings in `halftone.json`, and renders in `out/`.
+
 ```sh
-scripts/install.sh            # builds, installs ~/.local/bin/halftone, seeds ~/.config/halftone/config.json
-halftone live                 # animated wallpaper on every display (Ctrl-C to stop)
-scripts/install.sh --agent    # optional: start `halftone live` at every login
-scripts/install.sh --remove   # undo the login agent
+swift build -c release        # build (once, and again after code changes)
+./halftone live               # animated wallpaper on every display (Ctrl-C to stop)
 ```
 
-Change things while `live` is running and it reloads in about 0.15 s:
+Change things while `live` is running (from another terminal) and it reloads in about 0.15 s:
 
 ```sh
-halftone set text="Ship it"
-halftone set source=~/Pictures/raycast/cube_prod.heic
-halftone set textY=0.3 textSize=0.2 font="Helvetica Neue Bold"
-halftone unset textY            # back to default
-halftone config                 # show every setting and its current value
+./halftone set text="Ship it"
+./halftone set source=cube_prod.heic
+./halftone set textY=0.3 textSize=0.2 font="Helvetica Neue Bold"
+./halftone unset textY            # back to default
+./halftone config                 # show every setting and its current value
 ```
 
 Still images (any `key=value` works as a one-off override):
 
 ```sh
-halftone render                                   # main display size, out/<source>-halftone.png
-halftone render source=loupe.heic text="Hello" --size 5120x2880 --out hello.png
-halftone render --time 3 --set-wallpaper          # capture mid-sweep and set as the static desktop picture
+./halftone render                                   # main display size, out/<source>-halftone.png
+./halftone render source=loupe.heic text="Hello" --size 5120x2880 --out hello.png
+./halftone render --time 3 --set-wallpaper          # capture mid-sweep and set as the static desktop picture
 ```
 
 ## Settings
@@ -53,4 +53,4 @@ halftone render --time 3 --set-wallpaper          # capture mid-sweep and set as
 
 - **Engine:** a single Metal fragment shader (`Sources/halftone/Shader.metal`). Per cell it samples the source's average color at the matching mip level. Brightness (HSV value) decides how many of the 2×2 blocks light up, a per-cell random order decides which ones, and the text mask dims the cells inside the letters.
 - **Live mode:** one borderless window per display at the desktop window level. That puts it above the real wallpaper and below Finder's icons, and it ignores the mouse. It pauses while the desktop is fully covered, rebuilds when displays change, and watches the config file for changes.
-- **Why not a dynamic HEIC:** macOS's multi-image HEIC wallpapers switch images on a time-of-day, solar or light/dark schedule, checked only a few times an hour, so they can't play a loop. Apple's moving wallpapers only work for Apple's own videos, so a desktop-level window is the only way to animate. Use `render --set-wallpaper` to get a static frame that shows on the lock screen and in Mission Control.
+- **Why not a dynamic HEIC:** macOS's multi-image HEIC wallpapers switch images on a time-of-day, solar or light/dark schedule, checked only a few times an hour, so they can't play a loop. Apple's moving wallpapers only work for Apple's own videos, so a desktop-level window is the only way to animate. Use `./halftone render --set-wallpaper` to get a static frame that shows on the lock screen and in Mission Control.
