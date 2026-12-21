@@ -1,0 +1,197 @@
+import AppKit
+import CoreText
+import ImageIO
+import Metal
+import UniformTypeIdentifiers
+
+struct Params {
+    var size: SIMD2<Float>
+    var srcSize: SIMD2<Float>
+    var focus: SIMD2<Float>
+    var cell: Float
+    var glyph: Float
+    var threshold: Float
+    var gain: Float
+    var gammaV: Float
+    var minBright: Float
+    var saturation: Float
+    var jitter: Float
+    var textDim: Float
+    var time: Float
+    var sweepPeriod: Float
+    var sweepWidth: Float
+    var sweepStrength: Float
+    var sweepAngle: Float
+    var accent: SIMD4<Float>
+    var background: SIMD4<Float>
+}
+
+enum RenderError: Error, CustomStringConvertible {
+    case noDevice, loadFailed(String), writeFailed(String)
+    var description: String {
+        switch self {
+        case .noDevice: return "no Metal device"
+        case .loadFailed(let p): return "could not read image \(p)"
+        case .writeFailed(let p): return "could not write \(p)"
+        }
+    }
+}
+
+/// Shared GPU state: pipeline, the source image, and text masks cached per output size.
+final class Renderer {
+    let device: MTLDevice
+    let queue: MTLCommandQueue
+    let pipeline: MTLRenderPipelineState
+    private(set) var config: Config
+    private var sourceURL: URL?
+    private var sourceTex: MTLTexture?
+    private var masks: [String: MTLTexture] = [:]
+    static let pixelFormat: MTLPixelFormat = .bgra8Unorm
+
+    init(config: Config, sourceURL: URL) throws {
+        precondition(MemoryLayout<Params>.stride == 112, "Params layout mismatch")
+        guard let dev = MTLCreateSystemDefaultDevice(), let q = dev.makeCommandQueue() else { throw RenderError.noDevice }
+        device = dev
+        queue = q
+        let lib = try dev.makeLibrary(source: shaderSource, options: nil)
+        let desc = MTLRenderPipelineDescriptor()
+        desc.vertexFunction = lib.makeFunction(name: "vmain")
+        desc.fragmentFunction = lib.makeFunction(name: "fmain")
+        desc.colorAttachments[0].pixelFormat = Self.pixelFormat
+        pipeline = try dev.makeRenderPipelineState(descriptor: desc)
+        self.config = config
+        try update(config: config, sourceURL: sourceURL)
+    }
+
+    /// Swap in a new config; reloads the image / text only when they changed.
+    func update(config new: Config, sourceURL url: URL) throws {
+        if url != sourceURL || sourceTex == nil {
+            sourceTex = try loadSource(url)
+            sourceURL = url
+        }
+        let textKeys: (Config) -> [String] = { [$0.text, $0.font, "\($0.fontWeight)", "\($0.textX)", "\($0.textY)", "\($0.textSize)", "\($0.tracking)"] }
+        if textKeys(new) != textKeys(config) { masks.removeAll() }
+        config = new
+    }
+
+    // MARK: textures
+
+    private func loadSource(_ url: URL) throws -> MTLTexture {
+        // Dots only need cell-average colour, so a 2048px thumbnail is plenty and keeps memory low.
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let img = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 2048,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+              ] as CFDictionary)
+        else { throw RenderError.loadFailed(url.path) }
+        let w = img.width, h = img.height
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let ctx = CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return makeMipmapped(.rgba8Unorm, w, h, bytes, bytesPerRow: w * 4)
+    }
+
+    private func mask(width w: Int, height h: Int) -> MTLTexture {
+        let key = "\(w)x\(h)"
+        if let m = masks[key] { return m }
+        let m = makeMask(width: w, height: h)
+        masks[key] = m
+        return m
+    }
+
+    private func makeMask(width w: Int, height h: Int) -> MTLTexture {
+        var bytes = [UInt8](repeating: 0, count: w * h)
+        let ctx = CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        let size = CGFloat(config.textSize) * CGFloat(h)
+        if !config.text.isEmpty, size > 0 {
+            let font: NSFont = (config.font.isEmpty ? nil : NSFont(name: config.font, size: size))
+                ?? NSFont.systemFont(ofSize: size, weight: NSFont.Weight(CGFloat(config.fontWeight)))
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: NSColor.white,
+                .kern: CGFloat(config.tracking) * size,
+            ]
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: config.text, attributes: attrs))
+            let bounds = CTLineGetImageBounds(line, ctx)
+            let cx = CGFloat(config.textX) * CGFloat(w)
+            let cy = (1 - CGFloat(config.textY)) * CGFloat(h)  // CG origin is bottom-left
+            ctx.textPosition = CGPoint(x: cx - bounds.midX, y: cy - bounds.midY)
+            CTLineDraw(line, ctx)
+        }
+        return makeMipmapped(.r8Unorm, w, h, bytes, bytesPerRow: w)
+    }
+
+    private func makeMipmapped(_ fmt: MTLPixelFormat, _ w: Int, _ h: Int, _ bytes: [UInt8], bytesPerRow: Int) -> MTLTexture {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: fmt, width: w, height: h, mipmapped: true)
+        d.usage = .shaderRead
+        let tex = device.makeTexture(descriptor: d)!
+        bytes.withUnsafeBytes { tex.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: bytesPerRow) }
+        let cb = queue.makeCommandBuffer()!
+        let blit = cb.makeBlitCommandEncoder()!
+        blit.generateMipmaps(for: tex)
+        blit.endEncoding()
+        cb.commit()
+        cb.waitUntilCompleted()
+        return tex
+    }
+
+    // MARK: drawing
+
+    func encode(into pass: MTLRenderPassDescriptor, commandBuffer cb: MTLCommandBuffer, width: Int, height: Int, time: Double) {
+        let c = config
+        let src = sourceTex!
+        let accent = parseHex(c.accent), bg = parseHex(c.background)
+        var p = Params(
+            size: SIMD2(Float(width), Float(height)),
+            srcSize: SIMD2(Float(src.width), Float(src.height)),
+            focus: SIMD2(Float(c.focusX), Float(c.focusY)),
+            cell: max(2, Float(c.cell) * Float(height) / 2880),
+            glyph: Float(min(max(c.glyph, 0.05), 1)),
+            threshold: Float(c.threshold), gain: Float(c.gain), gammaV: Float(max(c.gamma, 0.01)),
+            minBright: Float(c.minBright), saturation: Float(c.saturation), jitter: Float(c.jitter),
+            textDim: Float(c.textDim), time: Float(c.sweepPeriod > 0 ? time.truncatingRemainder(dividingBy: c.sweepPeriod) : 0),
+            sweepPeriod: Float(c.sweepPeriod), sweepWidth: Float(c.sweepWidth),
+            sweepStrength: Float(c.sweepStrength), sweepAngle: Float(c.sweepAngle * .pi / 180),
+            accent: SIMD4(accent, 1), background: SIMD4(bg, 1))
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: Double(bg.x), green: Double(bg.y), blue: Double(bg.z), alpha: 1)
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        let enc = cb.makeRenderCommandEncoder(descriptor: pass)!
+        enc.setRenderPipelineState(pipeline)
+        enc.setFragmentBytes(&p, length: MemoryLayout<Params>.stride, index: 0)
+        enc.setFragmentTexture(src, index: 0)
+        enc.setFragmentTexture(mask(width: width, height: height), index: 1)
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        enc.endEncoding()
+    }
+
+    /// Offscreen render of one frame to a PNG.
+    func renderPNG(width: Int, height: Int, time: Double, to url: URL) throws {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.pixelFormat, width: width, height: height, mipmapped: false)
+        d.usage = [.renderTarget, .shaderRead]
+        d.storageMode = .shared
+        let target = device.makeTexture(descriptor: d)!
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = target
+        let cb = queue.makeCommandBuffer()!
+        encode(into: pass, commandBuffer: cb, width: width, height: height, time: time)
+        cb.commit()
+        cb.waitUntilCompleted()
+
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        target.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData),
+              let img = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info, provider: provider,
+                                decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+              let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+        else { throw RenderError.writeFailed(url.path) }
+        CGImageDestinationAddImage(dest, img, nil)
+        guard CGImageDestinationFinalize(dest) else { throw RenderError.writeFailed(url.path) }
+    }
+}
