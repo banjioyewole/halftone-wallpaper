@@ -11,37 +11,34 @@ vertex VOut vmain(uint vid [[vertex_id]]) {
 }
 
 struct Params {
+    float4 accent;
+    float4 background;
+    float4 levels;      // brightness at which the 1st..4th cell of each 2x2 block lights
     float2 size;        // drawable px
     float2 srcSize;     // source texture px
     float2 center;      // source point (0..1) at screen centre
+    float2 gridOffset;  // px
     float  zoom;
     float  cell;        // cell pitch px
-    float  glyph;       // glyph size / cell
-    float  threshold;
-    float  gain;
-    float  gammaV;
+    float  glyph;       // dot size / cell
     float  minBright;
     float  maxBright;
+    float  brightRange;
     float  saturation;
-    float  jitter;
-    float  dropout;
-    float  textDim;
+    float  textTop;     // cap-height line, px
+    float  textBase;    // baseline, px
+    float  dimTop;
+    float  dimBottom;
     float  time;
     float  sweepPeriod;
     float  sweepWidth;
     float  sweepStrength;
     float  sweepAngle;  // radians
-    float4 accent;
-    float4 background;
 };
 
-static uint hash2(uint2 p) {
-    uint h = p.x * 1597334677u ^ p.y * 3812015801u;
-    h ^= h >> 16; h *= 0x7feb352du;
-    h ^= h >> 15; h *= 0x846ca68bu;
-    h ^= h >> 16;
-    return h;
-}
+// 2x2 ordered dither, order and phase fitted to ascii_halftone.png ([row & 1][col & 1]):
+// 1 lit = top-right of each block, 2 = checkerboard, 3 = full row + every-other row, 4 = solid.
+constant int ditherRank[2][2] = { {2, 0}, {1, 3} };
 
 fragment float4 fmain(VOut in [[stage_in]],
                       constant Params &P [[buffer(0)]],
@@ -49,14 +46,13 @@ fragment float4 fmain(VOut in [[stage_in]],
                       texture2d<float> mask [[texture(1)]]) {
     constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);
 
-    float2 px = in.pos.xy;                       // top-left origin
+    float2 px = in.pos.xy - P.gridOffset;        // top-left origin
     float2 ci = floor(px / P.cell);
     float2 local = (px - ci * P.cell) / P.cell;  // 0..1 inside cell
-    float2 cc = (ci + 0.5) * P.cell;             // cell centre px
+    float2 cc = (ci + 0.5) * P.cell + P.gridOffset;  // cell centre, screen px
 
-    // Glyph: a 2x2 block grid centred in the cell.
-    float2 gl = (local - 0.5) / P.glyph + 0.5;
-    if (any(gl < 0.0) || any(gl >= 1.0)) return P.background;
+    // Solid square dot centred in the cell.
+    if (any(abs(local - 0.5) * 2.0 >= P.glyph)) return P.background;
 
     // Sample the source, aspect-fill, averaged over the cell via mip level.
     float scale = max(P.size.x / P.srcSize.x, P.size.y / P.srcSize.y) * P.zoom;
@@ -89,34 +85,16 @@ fragment float4 fmain(VOut in [[stage_in]],
         b += P.sweepStrength * exp(-d * d);
     }
 
-    float v = pow(clamp((b - P.threshold) * P.gain, 0.0, 1.0), P.gammaV);
+    // Ordered dither: each cell of the 2x2 block has its own brightness threshold.
+    int2 par = int2(ci) & 1;
+    if (b <= P.levels[ditherRank[par.y][par.x]]) return P.background;
 
-    // How many of the 4 blocks are lit, with per-cell jitter; which ones via a per-cell random order.
-    uint h = hash2(uint2(ci));
-    float jit = (float(h & 0xffffu) / 65535.0 - 0.5) * P.jitter;
-    int count = v <= 0.0 ? 0 : clamp(int(floor(v * 4.0 + 0.5 + jit)), 0, 4);
-    // Whole-cell dropout, strongest in the midtones and gone at full brightness.
-    uint h2 = hash2(uint2(ci) + uint2(7919u, 104729u));
-    if (float(h2 & 0xffffu) / 65535.0 < P.dropout * (1.0 - v)) count = 0;
-
-    int order[4] = {0, 1, 2, 3};
-    uint r = h >> 16;
-    for (int i = 3; i > 0; --i) {
-        int j = int(r % uint(i + 1)); r /= uint(i + 1);
-        int t = order[i]; order[i] = order[j]; order[j] = t;
-    }
-    int2 sb = int2(gl * 2.0);
-    int idx = sb.y * 2 + sb.x;
-    int rank = 0;
-    for (int i = 0; i < 4; ++i) if (order[i] == idx) rank = i;
-    if (rank >= count) return P.background;
-
-    // Text knock-out, quantised to the cell grid.
+    // Text knock-out, quantised to the cell grid, dimmed on a vertical gradient (cap line -> baseline).
     float m = mask.sample(s, cc / P.size, level(log2(max(P.cell * 0.5, 1.0)))).r;
-    float textF = mix(1.0, P.textDim, smoothstep(0.3, 0.6, m));
+    float t = (cc.y - P.textTop) / max(P.textBase - P.textTop, 1.0);
+    float dim = clamp(mix(P.dimTop, P.dimBottom, t), 0.0, 1.0);
+    float textF = mix(1.0, dim, smoothstep(0.3, 0.6, m));
 
-    // Dot colour follows brightness linearly; dot fill follows the (gamma-shaped) v above.
-    float lin = clamp((b - P.threshold) / max(1.0 - P.threshold, 1e-3), 0.0, 1.0);
-    float bright = P.maxBright * mix(P.minBright, 1.0, lin);
+    float bright = P.maxBright * mix(P.minBright, 1.0, clamp((b - P.levels.x) / max(P.brightRange, 1e-3), 0.0, 1.0));
     return float4(hue * bright * textF, 1.0);
 }

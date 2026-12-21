@@ -18,27 +18,29 @@ struct Config: Codable {
     var textSize: Double = 0.241
     /// Extra letter spacing, as a fraction of font size.
     var tracking: Double = 0.048
-    /// Brightness multiplier for dots inside the letters (0 = black hole, 1 = invisible text).
-    var textDim: Double = 0.5
+    /// Brightness of dots inside the letters, as a vertical gradient:
+    /// `textDimTop` at the cap-height line, `textDimBottom` at the baseline (continues past both).
+    var textDimTop: Double = 0.2
+    var textDimBottom: Double = 0.7
 
     // Dot grid
     /// Cell pitch in pixels on a 2880-px-tall screen (scales with resolution). 16.09 = 179 rows, as in the reference.
     var cell: Double = 16.09
-    /// Size of the 2x2 glyph relative to the cell.
+    /// Dot size relative to the cell.
     var glyph: Double = 0.55
-    /// Source brightness below this produces no dots.
-    var threshold: Double = 0.1
-    var gain: Double = 1.33
-    var gamma: Double = 0.5
+    /// Grid offset in px on a 2880-px-tall screen (aligns the dither phase with the reference).
+    var gridX: Double = -1.05
+    var gridY: Double = 7.55
+    /// Ordered-dither thresholds: source brightness (0..1) at which the 1st, 2nd, 3rd and 4th cell
+    /// of every 2x2 block lights up. Fitted to the reference: 75% fill across most of the stripes.
+    var levels: String = "0.114 0.155 0.30 0.955"
     /// Brightness of the faintest dot relative to a full one.
-    var minBright: Double = 0.3
+    var minBright: Double = 0.6
     /// Brightness of the brightest dot.
-    var maxBright: Double = 0.9
+    var maxBright: Double = 0.8
+    /// Source brightness above the first level over which dots ramp from minBright to full.
+    var brightRange: Double = 0.2
     var saturation: Double = 1.0
-    /// Per-cell randomness of the glyph fill level (gives the ragged "ASCII" texture).
-    var jitter: Double = 0.8
-    /// Chance a midtone cell is left empty (scaled down toward full brightness).
-    var dropout: Double = 0.55
     /// Crop: 1 = source fills the screen; 2 = twice as close, and so on.
     var zoom: Double = 1
     /// Point of the source (0..1 across its width / height) shown at the screen centre.
@@ -134,4 +136,13 @@ func parseHex(_ s: String) -> SIMD3<Float> {
     if hex.hasPrefix("#") { hex.removeFirst() }
     guard hex.count == 6, let v = UInt32(hex, radix: 16) else { return SIMD3(0.9, 0.16, 0.24) }
     return SIMD3(Float((v >> 16) & 0xff) / 255, Float((v >> 8) & 0xff) / 255, Float(v & 0xff) / 255)
+}
+
+/// "a b c d" -> four ascending thresholds (missing values repeat the last).
+func parseLevels(_ s: String) -> SIMD4<Float> {
+    var v = s.split(whereSeparator: { $0 == " " || $0 == "," }).compactMap { Float($0) }
+    if v.isEmpty { v = [0.114, 0.155, 0.30, 0.955] }
+    while v.count < 4 { v.append(v.last!) }
+    v = Array(v.prefix(4)).sorted()
+    return SIMD4(v[0], v[1], v[2], v[3])
 }

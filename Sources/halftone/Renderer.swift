@@ -5,28 +5,29 @@ import Metal
 import UniformTypeIdentifiers
 
 struct Params {
+    var accent: SIMD4<Float>
+    var background: SIMD4<Float>
+    var levels: SIMD4<Float>
     var size: SIMD2<Float>
     var srcSize: SIMD2<Float>
     var center: SIMD2<Float>
+    var gridOffset: SIMD2<Float>
     var zoom: Float
     var cell: Float
     var glyph: Float
-    var threshold: Float
-    var gain: Float
-    var gammaV: Float
     var minBright: Float
     var maxBright: Float
+    var brightRange: Float
     var saturation: Float
-    var jitter: Float
-    var dropout: Float
-    var textDim: Float
+    var textTop: Float
+    var textBase: Float
+    var dimTop: Float
+    var dimBottom: Float
     var time: Float
     var sweepPeriod: Float
     var sweepWidth: Float
     var sweepStrength: Float
     var sweepAngle: Float
-    var accent: SIMD4<Float>
-    var background: SIMD4<Float>
 }
 
 enum RenderError: Error, CustomStringConvertible {
@@ -48,11 +49,12 @@ final class Renderer {
     private(set) var config: Config
     private var sourceURL: URL?
     private var sourceTex: MTLTexture?
-    private var masks: [String: MTLTexture] = [:]
+    private var masks: [String: TextMask] = [:]
+    struct TextMask { let tex: MTLTexture; let capTop: Float; let baseline: Float }
     static let pixelFormat: MTLPixelFormat = .bgra8Unorm
 
     init(config: Config, sourceURL: URL) throws {
-        precondition(MemoryLayout<Params>.stride == 128, "Params layout mismatch")
+        precondition(MemoryLayout<Params>.stride == 144, "Params layout mismatch")
         guard let dev = MTLCreateSystemDefaultDevice(), let q = dev.makeCommandQueue() else { throw RenderError.noDevice }
         device = dev
         queue = q
@@ -97,7 +99,7 @@ final class Renderer {
         return makeMipmapped(.rgba8Unorm, w, h, bytes, bytesPerRow: w * 4)
     }
 
-    private func mask(width w: Int, height h: Int) -> MTLTexture {
+    private func mask(width w: Int, height h: Int) -> TextMask {
         let key = "\(w)x\(h)"
         if let m = masks[key] { return m }
         let m = makeMask(width: w, height: h)
@@ -105,11 +107,12 @@ final class Renderer {
         return m
     }
 
-    private func makeMask(width w: Int, height h: Int) -> MTLTexture {
+    private func makeMask(width w: Int, height h: Int) -> TextMask {
         var bytes = [UInt8](repeating: 0, count: w * h)
         let ctx = CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
                             space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
         let size = CGFloat(config.textSize) * CGFloat(h)
+        var capTop: CGFloat = 0, baseline: CGFloat = 1
         if !config.text.isEmpty, size > 0 {
             let font: NSFont = (config.font.isEmpty ? nil : NSFont(name: config.font, size: size))
                 ?? NSFont.systemFont(ofSize: size, weight: NSFont.Weight(CGFloat(config.fontWeight)))
@@ -124,11 +127,14 @@ final class Renderer {
             let cy = (1 - CGFloat(config.textY)) * CGFloat(h)  // CG origin is bottom-left
             ctx.textPosition = CGPoint(x: cx - bounds.midX, y: cy - bounds.midY)
             CTLineDraw(line, ctx)
+            baseline = CGFloat(h) - ctx.textPosition.y  // top-left coordinates
+            capTop = baseline - font.capHeight
         }
-        return makeMipmapped(.r8Unorm, w, h, bytes, bytesPerRow: w)
+        return TextMask(tex: makeMipmapped(.r8Unorm, w, h, bytes, bytesPerRow: w, flipped: false),
+                        capTop: Float(capTop), baseline: Float(baseline))
     }
 
-    private func makeMipmapped(_ fmt: MTLPixelFormat, _ w: Int, _ h: Int, _ bytes: [UInt8], bytesPerRow: Int) -> MTLTexture {
+    private func makeMipmapped(_ fmt: MTLPixelFormat, _ w: Int, _ h: Int, _ bytes: [UInt8], bytesPerRow: Int, flipped: Bool = false) -> MTLTexture {
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: fmt, width: w, height: h, mipmapped: true)
         d.usage = .shaderRead
         let tex = device.makeTexture(descriptor: d)!
@@ -148,19 +154,24 @@ final class Renderer {
         let c = config
         let src = sourceTex!
         let accent = parseHex(c.accent), bg = parseHex(c.background)
+        let k = Float(height) / 2880  // settings in px are given for a 2880-px-tall screen
+        let tm = mask(width: width, height: height)
         var p = Params(
+            accent: SIMD4(accent, 1), background: SIMD4(bg, 1), levels: parseLevels(c.levels),
             size: SIMD2(Float(width), Float(height)),
             srcSize: SIMD2(Float(src.width), Float(src.height)),
             center: SIMD2(Float(c.centerX), Float(c.centerY)),
+            gridOffset: SIMD2(Float(c.gridX), Float(c.gridY)) * k,
             zoom: Float(max(c.zoom, 0.01)),
-            cell: max(2, Float(c.cell) * Float(height) / 2880),
+            cell: max(2, Float(c.cell) * k),
             glyph: Float(min(max(c.glyph, 0.05), 1)),
-            threshold: Float(c.threshold), gain: Float(c.gain), gammaV: Float(max(c.gamma, 0.01)),
-            minBright: Float(c.minBright), maxBright: Float(c.maxBright), saturation: Float(c.saturation), jitter: Float(c.jitter), dropout: Float(c.dropout),
-            textDim: Float(c.textDim), time: Float(c.sweepPeriod > 0 ? time.truncatingRemainder(dividingBy: c.sweepPeriod) : 0),
+            minBright: Float(c.minBright), maxBright: Float(c.maxBright), brightRange: Float(c.brightRange),
+            saturation: Float(c.saturation),
+            textTop: tm.capTop, textBase: tm.baseline,
+            dimTop: Float(c.textDimTop), dimBottom: Float(c.textDimBottom),
+            time: Float(c.sweepPeriod > 0 ? time.truncatingRemainder(dividingBy: c.sweepPeriod) : 0),
             sweepPeriod: Float(c.sweepPeriod), sweepWidth: Float(c.sweepWidth),
-            sweepStrength: Float(c.sweepStrength), sweepAngle: Float(c.sweepAngle * .pi / 180),
-            accent: SIMD4(accent, 1), background: SIMD4(bg, 1))
+            sweepStrength: Float(c.sweepStrength), sweepAngle: Float(c.sweepAngle * .pi / 180))
         pass.colorAttachments[0].clearColor = MTLClearColor(red: Double(bg.x), green: Double(bg.y), blue: Double(bg.z), alpha: 1)
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
@@ -168,7 +179,7 @@ final class Renderer {
         enc.setRenderPipelineState(pipeline)
         enc.setFragmentBytes(&p, length: MemoryLayout<Params>.stride, index: 0)
         enc.setFragmentTexture(src, index: 0)
-        enc.setFragmentTexture(mask(width: width, height: height), index: 1)
+        enc.setFragmentTexture(tm.tex, index: 1)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
     }
