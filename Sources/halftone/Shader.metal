@@ -13,15 +13,18 @@ vertex VOut vmain(uint vid [[vertex_id]]) {
 struct Params {
     float2 size;        // drawable px
     float2 srcSize;     // source texture px
-    float2 focus;
+    float2 center;      // source point (0..1) at screen centre
+    float  zoom;
     float  cell;        // cell pitch px
     float  glyph;       // glyph size / cell
     float  threshold;
     float  gain;
     float  gammaV;
     float  minBright;
+    float  maxBright;
     float  saturation;
     float  jitter;
+    float  dropout;
     float  textDim;
     float  time;
     float  sweepPeriod;
@@ -56,9 +59,9 @@ fragment float4 fmain(VOut in [[stage_in]],
     if (any(gl < 0.0) || any(gl >= 1.0)) return P.background;
 
     // Sample the source, aspect-fill, averaged over the cell via mip level.
-    float scale = max(P.size.x / P.srcSize.x, P.size.y / P.srcSize.y);
+    float scale = max(P.size.x / P.srcSize.x, P.size.y / P.srcSize.y) * P.zoom;
     float2 shown = P.size / scale;
-    float2 off = (P.srcSize - shown) * P.focus;
+    float2 off = P.center * P.srcSize - shown * 0.5;
     float2 suv = (off + cc / scale) / P.srcSize;
     float3 c = src.sample(s, suv, level(log2(max(P.cell / scale, 1.0)))).rgb;
 
@@ -91,7 +94,10 @@ fragment float4 fmain(VOut in [[stage_in]],
     // How many of the 4 blocks are lit, with per-cell jitter; which ones via a per-cell random order.
     uint h = hash2(uint2(ci));
     float jit = (float(h & 0xffffu) / 65535.0 - 0.5) * P.jitter;
-    int count = v <= 0.0 ? 0 : clamp(int(floor(v * 4.0 + 0.5 + jit)), v > 0.02 ? 1 : 0, 4);
+    int count = v <= 0.0 ? 0 : clamp(int(floor(v * 4.0 + 0.5 + jit)), 0, 4);
+    // Whole-cell dropout, strongest in the midtones and gone at full brightness.
+    uint h2 = hash2(uint2(ci) + uint2(7919u, 104729u));
+    if (float(h2 & 0xffffu) / 65535.0 < P.dropout * (1.0 - v)) count = 0;
 
     int order[4] = {0, 1, 2, 3};
     uint r = h >> 16;
@@ -109,6 +115,8 @@ fragment float4 fmain(VOut in [[stage_in]],
     float m = mask.sample(s, cc / P.size, level(log2(max(P.cell * 0.5, 1.0)))).r;
     float textF = mix(1.0, P.textDim, smoothstep(0.3, 0.6, m));
 
-    float bright = mix(P.minBright, 1.0, v);
+    // Dot colour follows brightness linearly; dot fill follows the (gamma-shaped) v above.
+    float lin = clamp((b - P.threshold) / max(1.0 - P.threshold, 1e-3), 0.0, 1.0);
+    float bright = P.maxBright * mix(P.minBright, 1.0, lin);
     return float4(hue * bright * textF, 1.0);
 }

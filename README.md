@@ -31,18 +31,21 @@ Still images (any `key=value` works as a one-off override):
 
 ## Settings
 
+`halftone.json` reproduces `ascii_halftone.png`: `source=cube_prod.heic zoom=1.9596 centerX=0.5344 centerY=0.1306` (found by registering the reference against `cube_prod`, correlation 0.92). Every other default (dot curve, text size and position) is fitted to the reference.
+
 | key | default | what it does |
 |---|---|---|
 | `source` | red_distortion_4.heic | image to convert (HEIC/PNG/JPEG); aspect-filled to the screen |
 | `text` | Raycast | text knocked out of the dot field (`""` for none) |
 | `font`, `fontWeight` | system, 0.4 (bold) | font name, or system weight (0.56 heavy, 0.62 black) |
-| `textX`, `textY` | 0.5, 0.5 | text center as a fraction of the screen |
-| `textSize`, `tracking` | 0.15, -0.02 | font size as a fraction of screen height; letter spacing |
-| `textDim` | 0.3 | brightness of dots inside the letters |
-| `cell`, `glyph` | 16, 0.625 | dot pitch in pixels at 2880 px tall; glyph size within the cell |
-| `threshold`, `gain`, `gamma` | 0.16, 1.5, 1.0 | how source brightness maps to dot fill |
-| `minBright`, `saturation`, `jitter` | 0.35, 1.3, 0.7 | faint-dot brightness, color punch, ragged-glyph randomness |
-| `focusX`, `focusY` | 0.5, 0.5 | which part of the source to keep when cropping |
+| `textX`, `textY` | 0.5019, 0.8671 | text center as a fraction of the screen (defaults match the reference) |
+| `textSize`, `tracking` | 0.241, 0.048 | font size as a fraction of screen height; letter spacing |
+| `textDim` | 0.5 | brightness of dots inside the letters |
+| `cell`, `glyph` | 16.09, 0.55 | dot pitch in pixels at 2880 px tall (179 rows); glyph size within the cell |
+| `threshold`, `gain`, `gamma` | 0.1, 1.33, 0.5 | how source brightness maps to dot fill |
+| `minBright`, `maxBright` | 0.3, 0.9 | brightness of the faintest and brightest dots |
+| `saturation`, `jitter`, `dropout` | 1.0, 0.8, 0.55 | color punch, ragged-glyph randomness, chance a midtone cell is empty |
+| `zoom`, `centerX`, `centerY` | 1, 0.5, 0.5 | crop: zoom past fill-the-screen, and which source point (0..1, may go past the edge) sits at screen center |
 | `accent`, `background` | #E6283C, #000000 | color the sweep uses on black areas; background |
 | `sweepPeriod` | 7 | seconds per loop (0 = no animation) |
 | `sweepWidth`, `sweepStrength` | 0.09, 0.45 | band size and brightness |

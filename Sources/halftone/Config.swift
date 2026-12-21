@@ -12,32 +12,39 @@ struct Config: Codable {
     /// NSFont.Weight raw value: 0.23 medium, 0.3 semibold, 0.4 bold, 0.56 heavy, 0.62 black.
     var fontWeight: Double = 0.4
     /// Text centre, as a fraction of screen width / height (0,0 = top-left).
-    var textX: Double = 0.5
-    var textY: Double = 0.5
+    var textX: Double = 0.5019
+    var textY: Double = 0.8671
     /// Font size as a fraction of screen height.
-    var textSize: Double = 0.15
+    var textSize: Double = 0.241
     /// Extra letter spacing, as a fraction of font size.
-    var tracking: Double = -0.02
+    var tracking: Double = 0.048
     /// Brightness multiplier for dots inside the letters (0 = black hole, 1 = invisible text).
-    var textDim: Double = 0.3
+    var textDim: Double = 0.5
 
     // Dot grid
-    /// Cell pitch in pixels on a 2880-px-tall screen (scales with resolution).
-    var cell: Double = 16
+    /// Cell pitch in pixels on a 2880-px-tall screen (scales with resolution). 16.09 = 179 rows, as in the reference.
+    var cell: Double = 16.09
     /// Size of the 2x2 glyph relative to the cell.
-    var glyph: Double = 0.625
+    var glyph: Double = 0.55
     /// Source brightness below this produces no dots.
-    var threshold: Double = 0.16
-    var gain: Double = 1.5
-    var gamma: Double = 1.0
+    var threshold: Double = 0.1
+    var gain: Double = 1.33
+    var gamma: Double = 0.5
     /// Brightness of the faintest dot relative to a full one.
-    var minBright: Double = 0.35
-    var saturation: Double = 1.3
+    var minBright: Double = 0.3
+    /// Brightness of the brightest dot.
+    var maxBright: Double = 0.9
+    var saturation: Double = 1.0
     /// Per-cell randomness of the glyph fill level (gives the ragged "ASCII" texture).
-    var jitter: Double = 0.7
-    /// Which part of the source to keep when its aspect differs from the screen (0..1).
-    var focusX: Double = 0.5
-    var focusY: Double = 0.5
+    var jitter: Double = 0.8
+    /// Chance a midtone cell is left empty (scaled down toward full brightness).
+    var dropout: Double = 0.55
+    /// Crop: 1 = source fills the screen; 2 = twice as close, and so on.
+    var zoom: Double = 1
+    /// Point of the source (0..1 across its width / height) shown at the screen centre.
+    /// Values outside 0..1 are allowed; past the edge the source's border colour continues.
+    var centerX: Double = 0.5
+    var centerY: Double = 0.5
     /// Hue used where the source is black but the sweep lights dots anyway.
     var accent: String = "#E6283C"
     var background: String = "#000000"

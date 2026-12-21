@@ -7,15 +7,18 @@ import UniformTypeIdentifiers
 struct Params {
     var size: SIMD2<Float>
     var srcSize: SIMD2<Float>
-    var focus: SIMD2<Float>
+    var center: SIMD2<Float>
+    var zoom: Float
     var cell: Float
     var glyph: Float
     var threshold: Float
     var gain: Float
     var gammaV: Float
     var minBright: Float
+    var maxBright: Float
     var saturation: Float
     var jitter: Float
+    var dropout: Float
     var textDim: Float
     var time: Float
     var sweepPeriod: Float
@@ -49,7 +52,7 @@ final class Renderer {
     static let pixelFormat: MTLPixelFormat = .bgra8Unorm
 
     init(config: Config, sourceURL: URL) throws {
-        precondition(MemoryLayout<Params>.stride == 112, "Params layout mismatch")
+        precondition(MemoryLayout<Params>.stride == 128, "Params layout mismatch")
         guard let dev = MTLCreateSystemDefaultDevice(), let q = dev.makeCommandQueue() else { throw RenderError.noDevice }
         device = dev
         queue = q
@@ -77,11 +80,11 @@ final class Renderer {
     // MARK: textures
 
     private func loadSource(_ url: URL) throws -> MTLTexture {
-        // Dots only need cell-average colour, so a 2048px thumbnail is plenty and keeps memory low.
+        // Dots only need cell-average colour, so a 4096px thumbnail is plenty even when zoomed and keeps memory low.
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
               let img = CGImageSourceCreateThumbnailAtIndex(src, 0, [
                   kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 2048,
+                  kCGImageSourceThumbnailMaxPixelSize: 4096,
                   kCGImageSourceCreateThumbnailWithTransform: true,
               ] as CFDictionary)
         else { throw RenderError.loadFailed(url.path) }
@@ -148,11 +151,12 @@ final class Renderer {
         var p = Params(
             size: SIMD2(Float(width), Float(height)),
             srcSize: SIMD2(Float(src.width), Float(src.height)),
-            focus: SIMD2(Float(c.focusX), Float(c.focusY)),
+            center: SIMD2(Float(c.centerX), Float(c.centerY)),
+            zoom: Float(max(c.zoom, 0.01)),
             cell: max(2, Float(c.cell) * Float(height) / 2880),
             glyph: Float(min(max(c.glyph, 0.05), 1)),
             threshold: Float(c.threshold), gain: Float(c.gain), gammaV: Float(max(c.gamma, 0.01)),
-            minBright: Float(c.minBright), saturation: Float(c.saturation), jitter: Float(c.jitter),
+            minBright: Float(c.minBright), maxBright: Float(c.maxBright), saturation: Float(c.saturation), jitter: Float(c.jitter), dropout: Float(c.dropout),
             textDim: Float(c.textDim), time: Float(c.sweepPeriod > 0 ? time.truncatingRemainder(dividingBy: c.sweepPeriod) : 0),
             sweepPeriod: Float(c.sweepPeriod), sweepWidth: Float(c.sweepWidth),
             sweepStrength: Float(c.sweepStrength), sweepAngle: Float(c.sweepAngle * .pi / 180),
