@@ -55,10 +55,20 @@ Use an image as the live wallpaper (saved to `halftone.json`):
 ./halftone live
 ```
 
-The brightness thresholds (`levels`) are fixed, so some images need adjusting:
+### Too many or too few dots
 
-- **Dots fill the background:** raise them, e.g. `levels="0.25 0.35 0.5 0.955"`.
-- **Too few dots:** lower them, e.g. `levels="0.05 0.09 0.2 0.8"`.
+Brighter parts of your image get more dots, and dark parts stay black. `levels` controls how bright is bright enough:
+
+![Dot patterns produced by three levels settings across a black-to-bright strip](docs/levels.svg)
+
+- **Dots fill the background?** Use higher numbers: `levels="0.25 0.35 0.5 0.955"`
+- **Faint details missing?** Use lower numbers: `levels="0.05 0.09 0.2 0.8"`
+
+```sh
+./halftone render source=/path/to/art.png levels="0.05 0.09 0.2 0.8"
+```
+
+The four numbers are where each denser pattern starts, from 0 (black) to 1 (full brightness): sparse dots, checkerboard, mostly filled, solid. To fine-tune, start with the first one, since everything darker than it stays black.
 
 ## Recreate the Raycast wallpaper
 
