@@ -31,10 +31,14 @@ struct Params {
 }
 
 enum RenderError: Error, CustomStringConvertible {
-    case noDevice, loadFailed(String), writeFailed(String)
+    case noDevice, notFound(String), loadFailed(String), writeFailed(String)
     var description: String {
         switch self {
         case .noDevice: return "no Metal device"
+        case .notFound(let p): return """
+            no image at \(p)
+            Use your own with source=/path/to/image, or put Raycast's cube_prod.heic wallpaper there.
+            """
         case .loadFailed(let p): return "could not read image \(p)"
         case .writeFailed(let p): return "could not write \(p)"
         }
@@ -82,6 +86,7 @@ final class Renderer {
     // MARK: textures
 
     private func loadSource(_ url: URL) throws -> MTLTexture {
+        guard FileManager.default.fileExists(atPath: url.path) else { throw RenderError.notFound(url.path) }
         // Dots only need cell-average colour, so a 4096px thumbnail is plenty even when zoomed and keeps memory low.
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
               let img = CGImageSourceCreateThumbnailAtIndex(src, 0, [

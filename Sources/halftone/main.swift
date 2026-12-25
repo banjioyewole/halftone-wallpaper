@@ -18,9 +18,9 @@ GLOBAL
   --config FILE     config file (default: $HALFTONE_CONFIG or ./halftone.json)
 
 EXAMPLES
-  halftone set source=cube_prod.heic text="Ship it"
+  halftone set source=~/Pictures/art.png text="Ship it"
   halftone render text="Hello" --size 5120x2880 --out hello.png
-  halftone render source=loupe.heic --time 3.5
+  halftone render source=art.png --time 3.5
 """
 
 func fail(_ msg: String) -> Never {

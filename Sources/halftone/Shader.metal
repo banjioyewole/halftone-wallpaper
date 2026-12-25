@@ -36,7 +36,7 @@ struct Params {
     float  sweepAngle;  // radians
 };
 
-// 2x2 ordered dither, order and phase fitted to ascii_halftone.png ([row & 1][col & 1]):
+// 2x2 ordered dither, order and phase fitted to Raycast's halftone wallpaper ([row & 1][col & 1]):
 // 1 lit = top-right of each block, 2 = checkerboard, 3 = full row + every-other row, 4 = solid.
 constant int ditherRank[2][2] = { {2, 0}, {1, 3} };
 

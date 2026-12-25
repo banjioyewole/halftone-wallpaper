@@ -1,21 +1,22 @@
 # halftone-wallpaper
 
-Turns any image into the halftone style of `ascii_halftone.png`: square dots on a 2×2 ordered-dither grid, colored by the image underneath, with your text knocked out as a dark-to-light gradient. It can draw that live as an animated macOS wallpaper (a scanline sweep at 60 fps) or render still PNGs.
+Turns any image into the style of Raycast's halftone wallpaper: square dots on a 2×2 ordered-dither grid, colored by the image underneath, with your text knocked out as a dark-to-light gradient. It can draw that live as an animated macOS wallpaper (a scanline sweep at 60 fps) or render still PNGs.
 
 ## Quick start
 
 Everything stays in this folder: the build goes in `.build/`, settings in `halftone.json`, and renders in `out/`.
 
 ```sh
-swift build -c release        # build (once, and again after code changes)
-./halftone live               # animated wallpaper on every display (Ctrl-C to stop)
+swift build -c release                    # build (once, and again after code changes)
+./halftone set source=/path/to/art.png    # pick an image
+./halftone live                           # animated wallpaper on every display (Ctrl-C to stop)
 ```
 
 Change things while `live` is running (from another terminal) and it reloads in about 0.15 s:
 
 ```sh
 ./halftone set text="Ship it"
-./halftone set source=cube_prod.heic
+./halftone set source=/path/to/other.png
 ./halftone set textY=0.3 textSize=0.2 font="Helvetica Neue Bold"
 ./halftone unset textY            # back to default
 ./halftone config                 # show every setting and its current value
@@ -25,18 +26,54 @@ Still images (any `key=value` works as a one-off override):
 
 ```sh
 ./halftone render                                   # main display size, out/<source>-halftone.png
-./halftone render source=loupe.heic text="Hello" --size 5120x2880 --out hello.png
+./halftone render source=art.png text="Hello" --size 5120x2880 --out hello.png
 ./halftone render --time 3 --set-wallpaper          # capture mid-sweep and set as the static desktop picture
 ```
 
+## Use your own image
+
+Render a PNG from any HEIC, PNG or JPEG:
+
+```sh
+./halftone render source=/path/to/art.png --size 5120x2880 --out out/art.png
+```
+
+The image fills the frame, centered, with no text. Add `text="Hello"` for text, or `zoom`, `centerX` and `centerY` to crop. `render` never changes your saved settings, but it does start from them, so anything you've saved in `halftone.json` applies too.
+
+Convert several images at once (zsh):
+
+```sh
+for f in *.heic; do
+  ./halftone render source="$f" --out "out/${f:r}-halftone.png"
+done
+```
+
+Use an image as the live wallpaper (saved to `halftone.json`):
+
+```sh
+./halftone set source=/path/to/art.png
+./halftone live
+```
+
+The brightness thresholds (`levels`) are fixed, so some images need adjusting:
+
+- **Dots fill the background:** raise them, e.g. `levels="0.25 0.35 0.5 0.955"`.
+- **Too few dots:** lower them, e.g. `levels="0.05 0.09 0.2 0.8"`.
+
+## Recreate the Raycast wallpaper
+
+No images are included in this repo. Download the `cube_prod.heic` wallpaper from Raycast, put it in this folder, and run `./halftone live` or `./halftone render`. It's the default `source`, so there's nothing to set.
+
+Any file named `cube_prod.heic`, in any folder, gets a built-in preset that lines it up with Raycast's halftone version: `zoom=1.9596 centerX=0.5324 centerY=0.1246 text=Raycast`. Your own settings override it. Presets live in `imagePresets` in `Sources/halftone/Config.swift`; add an entry there to give another image its own defaults.
+
 ## Settings
 
-`halftone.json` reproduces `ascii_halftone.png`: `source=cube_prod.heic zoom=1.9596 centerX=0.5324 centerY=0.1246` (found by registering the reference against `cube_prod`, correlation 0.92). Every other default (dither thresholds and phase, text size, position and gradient) is fitted to the reference.
+Settings apply in this order, later ones winning: defaults, the image's preset, `halftone.json`, then `key=value` on the command line. `halftone.json` is created by `./halftone set` and isn't tracked by git. The dot pattern and text defaults were fitted to Raycast's halftone wallpaper, called "the reference" below.
 
 | key | default | what it does |
 |---|---|---|
-| `source` | red_distortion_4.heic | image to convert (HEIC/PNG/JPEG); aspect-filled to the screen |
-| `text` | Raycast | text knocked out of the dot field (`""` for none) |
+| `source` | cube_prod.heic | image to convert (HEIC/PNG/JPEG); aspect-filled to the screen |
+| `text` | none | text knocked out of the dot field (`""` for none) |
 | `font`, `fontWeight` | system, 0.4 (bold) | font name, or system weight (0.56 heavy, 0.62 black) |
 | `textX`, `textY` | 0.5019, 0.8671 | text center as a fraction of the screen (defaults match the reference) |
 | `textSize`, `tracking` | 0.241, 0.048 | font size as a fraction of screen height; letter spacing |

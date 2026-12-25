@@ -3,10 +3,10 @@ import Foundation
 /// Every tunable of the halftone look. Missing keys in a config file fall back to these defaults.
 struct Config: Codable {
     /// Image to halftone (HEIC/PNG/JPEG/...). Relative paths resolve against the config file's folder.
-    var source: String = "red_distortion_4.heic"
+    var source: String = "cube_prod.heic"
 
     // Text (knocked out of the dot field)
-    var text: String = "Raycast"
+    var text: String = ""
     /// Font family or PostScript name. Empty = system font at `fontWeight`.
     var font: String = ""
     /// NSFont.Weight raw value: 0.23 medium, 0.3 semibold, 0.4 bold, 0.56 heavy, 0.62 black.
@@ -64,6 +64,18 @@ struct Config: Codable {
     var fps: Int = 60
 }
 
+/// Built-in settings for known images, matched by file name (case-insensitive) wherever the file lives.
+/// They sit between the defaults and the config file, so saved settings and `key=value` still win.
+let imagePresets: [String: [String: Any]] = [
+    // Raycast's "cube_prod" wallpaper: the crop that lines up with Raycast's own halftone version of it,
+    // found by registering the two images against each other.
+    "cube_prod.heic": ["zoom": 1.9596, "centerX": 0.5324, "centerY": 0.1246, "text": "Raycast"],
+]
+
+func imagePreset(for source: String) -> [String: Any] {
+    imagePresets[(source as NSString).lastPathComponent.lowercased()] ?? [:]
+}
+
 enum ConfigError: Error, CustomStringConvertible {
     case badKey(String), badValue(String, String), invalid(String)
     var description: String {
@@ -95,10 +107,13 @@ struct ConfigStore {
         return obj
     }
 
-    /// Defaults <- file <- overrides.
+    /// Defaults <- preset for the chosen image <- file <- overrides.
     func load(overrides: [String: String] = [:]) throws -> Config {
         var dict = Self.defaultsDict()
-        for (k, v) in rawDict() { dict[k] = v }
+        let file = rawDict()
+        let source = overrides["source"] ?? file["source"] as? String ?? Config().source
+        for (k, v) in imagePreset(for: source) { dict[k] = v }
+        for (k, v) in file { dict[k] = v }
         try Self.apply(overrides, to: &dict)
         let data = try JSONSerialization.data(withJSONObject: dict)
         do { return try JSONDecoder().decode(Config.self, from: data) }

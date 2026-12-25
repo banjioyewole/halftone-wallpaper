@@ -2,3 +2,8 @@
 .build/
 .swiftpm/
 out/
+*.heic
+*.png
+*.jpg
+*.jpeg
+halftone.json
