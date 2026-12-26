@@ -40,6 +40,8 @@ Render a PNG from any HEIC, PNG or JPEG:
 
 The image fills the frame, centered, with no text. Add `text="Hello"` for text, or `zoom`, `centerX` and `centerY` to crop. `render` never changes your saved settings, but it does start from them, so anything you've saved in `halftone.json` applies too.
 
+Paths dragged into the terminal work with or without quotes around them. If a path isn't found as written, it's tried again with the shell's backslashes removed.
+
 Convert several images at once (zsh):
 
 ```sh
@@ -62,6 +64,7 @@ Brighter parts of your image get more dots, and dark parts stay black. `levels` 
 ![Dot patterns produced by three levels settings across a black-to-bright strip](docs/levels.svg)
 
 - **Dots fill the background?** Use higher numbers: `levels="0.25 0.35 0.5 0.955"`
+- **Only a few stray dots?** Raise just the first number, keeping it below the second: `levels="0.14 0.155 0.30 0.955"`
 - **Faint details missing?** Use lower numbers: `levels="0.05 0.09 0.2 0.8"`
 
 ```sh
@@ -69,6 +72,17 @@ Brighter parts of your image get more dots, and dark parts stay black. `levels` 
 ```
 
 The four numbers are where each denser pattern starts, from 0 (black) to 1 (full brightness): sparse dots, checkerboard, mostly filled, solid. To fine-tune, start with the first one, since everything darker than it stays black.
+
+## Text over dark images
+
+Text is cut out of the dots, so it disappears where the image is black. Embers along the bottom edge give it something to be cut from:
+
+```sh
+./halftone set text="merry christmas" glow=0.6 glowHeight=0.4   # glow=0 turns them off
+./halftone set accent=image                                     # color them from the art nearby
+```
+
+If the tops of the letters fade out, raise `glowHeight` or lower the text with a larger `textY`. If the bottoms do, lower `textDimBottom`.
 
 ## Tiling and motion
 
@@ -79,7 +93,7 @@ The four numbers are where each denser pattern starts, from 0 (black) to 1 (full
 ./halftone unset tile zoom moveX moveY         # back to one still image
 ```
 
-The dots and text stay put while the image moves beneath them. If a repeated image shows a hard seam, use `tile=mirror`.
+The dots and text stay put while the image moves beneath them. If a repeated image shows a hard seam, use `tile=mirror`. A moving image wraps around even with `tile=none`, so set `moveX=0 moveY=0` to keep a single copy on screen.
 
 ## Recreate the Raycast wallpaper
 
