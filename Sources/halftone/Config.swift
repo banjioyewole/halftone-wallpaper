@@ -47,8 +47,11 @@ struct Config: Codable {
     /// Values outside 0..1 are allowed; past the edge the source's border colour continues.
     var centerX: Double = 0.5
     var centerY: Double = 0.5
-    /// Hue used where the source is black but the sweep lights dots anyway.
+    /// Colour of dots the sweep and embers light where the source is black.
+    /// `image` takes it from the source's own colours nearby.
     var accent: String = "#E6283C"
+    /// With `accent=image`, how far around each dot to look for colour, as a fraction of screen height.
+    var accentBlur: Double = 0.4
     var background: String = "#000000"
 
     // Scanline sweep (live animation; `render --time` picks a frame)

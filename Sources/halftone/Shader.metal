@@ -37,7 +37,7 @@ struct Params {
     float  glow;        // ember strength, 0 = off
     float  glowHeight;  // fraction of screen height
     float  glowTime;    // seconds * speed, wraps at 512
-    float  pad;
+    float  accentBlur;  // take the accent from the source, blurred by this fraction of screen height; 0 = use `accent`
 };
 
 static float hash(int2 p) {
@@ -53,6 +53,36 @@ static float noise(float2 p) {
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + int2(1, 0)), f.x),
                mix(hash(i + int2(0, 1)), hash(i + int2(1, 1)), f.x), f.y);
+}
+
+// Colour at full brightness, in w how much there was to go on. Near-black is background, whatever its tint.
+static float4 vividColour(float3 c) {
+    c = max(c - 0.045, 0.0);
+    float mx = max(c.r, max(c.g, c.b));
+    float found = smoothstep(0.004, 0.03, mx);
+    c /= max(mx, 1e-4);
+    // Blended hues go grey, so win most of the saturation back, except where the source is grey itself.
+    float mn = min(c.r, min(c.g, c.b));
+    float3 vivid = (c - mn) / max(1.0 - mn, 1e-4);
+    return float4(mix(c, vivid, 0.8 * smoothstep(0.1, 0.35, 1.0 - mn)), found);
+}
+
+// Colour of the source around `uv`, as if the art were lighting the spot. Black only darkens an average,
+// so scaling back up recovers the hue of whatever is near. Failing that, the whole image's, then the accent.
+static float3 nearbyColour(texture2d<float> src, sampler s, float2 uv, float radius, constant Params &P) {
+    float3 sum = 0.0;
+    float total = 0.0;
+    float lod = log2(max(radius * 0.5, 1.0));
+    for (int y = -3; y <= 3; y++)
+        for (int x = -3; x <= 3; x++) {
+            float2 o = float2(x, y) * 0.5;  // in radii
+            float w = exp(-dot(o, o));
+            sum += w * src.sample(s, uv + o * radius / P.srcSize, level(lod)).rgb;
+            total += w;
+        }
+    float4 near = vividColour(sum / total);
+    float4 all = vividColour(src.sample(s, float2(0.5), level(16.0)).rgb);
+    return mix(mix(P.accent.rgb, all.rgb, all.w), near.rgb, near.w);
 }
 
 // 2x2 ordered dither, order and phase fitted to Raycast's halftone wallpaper ([row & 1][col & 1]):
@@ -81,13 +111,9 @@ fragment float4 fmain(VOut in [[stage_in]],
     float3 c = src.sample(s, suv, level(log2(max(P.cell / scale, 1.0)))).rgb;
 
     float mx = max(c.r, max(c.g, c.b));
-    float3 hue = c / max(mx, 1e-4);
-    hue = mix(P.accent.rgb, hue, smoothstep(0.02, 0.08, mx));
-    float hl = dot(hue, float3(0.2126, 0.7152, 0.0722));
-    hue = clamp(mix(float3(hl), hue, P.saturation), 0.0, 1.0);
-
     // Brightness = HSV value so saturated reds read as bright.
     float b = mx;
+    float g = 0.0;
 
     // Embers: accent-coloured light rising from the bottom edge, so text there has dots to be cut from.
     if (P.glow > 0.0) {
@@ -95,8 +121,7 @@ fragment float4 fmain(VOut in [[stage_in]],
         float n = 0.65 * noise(q * float2(5.0, 4.0) + float2(0.0, P.glowTime * 0.5))
                 + 0.35 * noise(q * float2(13.0, 9.0) + float2(40.0, P.glowTime));
         float h = (1.0 - q.y) / max(P.glowHeight, 1e-3);  // 0 at the bottom edge, 1 at the glow's top
-        float g = P.glow * (1.0 - smoothstep(0.35, 1.0, h + (n - 0.5) * 0.7));
-        hue = mix(hue, P.accent.rgb, clamp(g * 2.0, 0.0, 1.0) * (1.0 - smoothstep(0.1, 0.5, mx)));
+        g = P.glow * (1.0 - smoothstep(0.35, 1.0, h + (n - 0.5) * 0.7));
         b = max(b, g);
     }
 
@@ -118,6 +143,16 @@ fragment float4 fmain(VOut in [[stage_in]],
     // Ordered dither: each cell of the 2x2 block has its own brightness threshold.
     int2 par = int2(ci) & 1;
     if (b <= P.levels[ditherRank[par.y][par.x]]) return P.background;
+
+    // Colour: the source's own hue, or the accent where the source is black or the embers cover it.
+    float3 accent = P.accent.rgb;
+    if (P.accentBlur > 0.0 && (mx < 0.115 || (g > 0.0 && mx < 0.5)))
+        accent = nearbyColour(src, s, suv, P.accentBlur * P.size.y / scale, P);
+    float2 dark = P.accentBlur > 0.0 ? float2(0.09, 0.115) : float2(0.02, 0.08);
+    float3 hue = mix(accent, c / max(mx, 1e-4), smoothstep(dark.x, dark.y, mx));
+    float hl = dot(hue, float3(0.2126, 0.7152, 0.0722));
+    hue = clamp(mix(float3(hl), hue, P.saturation), 0.0, 1.0);
+    hue = mix(hue, accent, clamp(g * 2.0, 0.0, 1.0) * (1.0 - smoothstep(0.1, 0.5, mx)));
 
     // Text knock-out, quantised to the cell grid, dimmed on a vertical gradient (cap line -> baseline).
     float m = mask.sample(s, cc / P.size, level(log2(max(P.cell * 0.5, 1.0)))).r;

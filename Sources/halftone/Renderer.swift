@@ -31,7 +31,7 @@ struct Params {
     var glow: Float
     var glowHeight: Float
     var glowTime: Float
-    var pad: Float = 0
+    var accentBlur: Float
 }
 
 enum RenderError: Error, CustomStringConvertible {
@@ -168,7 +168,9 @@ final class Renderer {
     func encode(into pass: MTLRenderPassDescriptor, commandBuffer cb: MTLCommandBuffer, width: Int, height: Int, time: Double) {
         let c = config
         let src = sourceTex!
-        let accent = parseHex(c.accent), bg = parseHex(c.background)
+        let fromImage = c.accent == "image"
+        let accent = parseHex(fromImage ? "#8C8C8C" : c.accent),  // grey where the image has no colour nearby
+            bg = parseHex(c.background)
         let k = Float(height) / 2880  // settings in px are given for a 2880-px-tall screen
         let tm = mask(width: width, height: height)
         var p = Params(
@@ -188,7 +190,8 @@ final class Renderer {
             sweepPeriod: Float(c.sweepPeriod), sweepWidth: Float(c.sweepWidth),
             sweepStrength: Float(c.sweepStrength), sweepAngle: Float(c.sweepAngle * .pi / 180),
             glow: Float(c.glow), glowHeight: Float(c.glowHeight),
-            glowTime: Float((time * c.glowSpeed).truncatingRemainder(dividingBy: 512)))
+            glowTime: Float((time * c.glowSpeed).truncatingRemainder(dividingBy: 512)),
+            accentBlur: fromImage ? Float(max(c.accentBlur, 0.01)) : 0)
         pass.colorAttachments[0].clearColor = MTLClearColor(red: Double(bg.x), green: Double(bg.y), blue: Double(bg.z), alpha: 1)
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store

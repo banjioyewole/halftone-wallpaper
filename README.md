@@ -94,7 +94,8 @@ Settings apply in this order, later ones winning: defaults, the image's preset, 
 | `minBright`, `maxBright`, `brightRange` | 0.6, 0.8, 0.2 | dot brightness: faintest (relative), brightest, and how fast it ramps above the first level |
 | `saturation` | 1.0 | color punch |
 | `zoom`, `centerX`, `centerY` | 1, 0.5, 0.5 | crop: zoom past fill-the-screen, and which source point (0..1, may go past the edge) sits at screen center |
-| `accent`, `background` | #E6283C, #000000 | color the sweep uses on black areas; background |
+| `accent`, `background` | #E6283C, #000000 | color of the sweep and embers over black areas, or `image` to pick it up from the art nearby; background |
+| `accentBlur` | 0.4 | with `accent=image`, how far around each dot to look for color, as a fraction of screen height. Lower follows the art more closely, higher is smoother |
 | `sweepPeriod` | 7 | seconds per loop (0 = no animation) |
 | `sweepWidth`, `sweepStrength` | 0.09, 0.45 | band size and brightness |
 | `sweepAngle` | -50 | direction of travel in degrees; -50 crosses the 40° stripes, 40 runs along them |
