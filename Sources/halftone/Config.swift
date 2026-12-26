@@ -163,6 +163,14 @@ struct ConfigStore {
     }
 
     func resolve(_ path: String) -> URL {
+        let url = absolute(path)
+        guard path.contains("\\"), !FileManager.default.fileExists(atPath: url.path) else { return url }
+        // A path dragged into the terminal between quotes keeps the shell's escapes: `\'18\ Raster/a.png`.
+        let unescaped = absolute(path.replacingOccurrences(of: #"\\(.)"#, with: "$1", options: .regularExpression))
+        return FileManager.default.fileExists(atPath: unescaped.path) ? unescaped : url
+    }
+
+    private func absolute(_ path: String) -> URL {
         let expanded = (path as NSString).expandingTildeInPath
         if expanded.hasPrefix("/") { return URL(fileURLWithPath: expanded) }
         return url.deletingLastPathComponent().appendingPathComponent(expanded)
