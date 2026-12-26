@@ -12,6 +12,9 @@ USAGE
       --set-wallpaper   also set the PNG as the static desktop picture on all displays
   halftone set key=value ...                      Save settings (a running `live` reloads instantly)
   halftone unset key ...                          Revert settings to defaults
+  halftone save NAME                              Save the current settings as a look
+  halftone load NAME                              Switch to a saved look (`load previous` goes back)
+  halftone looks                                  List saved looks
   halftone config                                 Show the effective settings and config path
 
 GLOBAL
@@ -122,6 +125,20 @@ do {
         try FileManager.default.createDirectory(at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted, .sortedKeys]).write(to: store.url, options: .atomic)
         print("saved to \(store.url.path)")
+
+    case "save", "load":
+        guard bare.count == 1, overrides.isEmpty else { fail("usage: halftone \(command) NAME") }
+        let name = bare[0]
+        if command == "save" {
+            print(try store.saveLook(name) ? "updated look '\(name)'" : "saved look '\(name)'")
+        } else {
+            try store.loadLook(name)
+            print("loaded look '\(name)'. To go back: halftone load \(ConfigStore.previousLook)")
+        }
+
+    case "looks":
+        let names = store.looks()
+        print(names.isEmpty ? "no saved looks yet; save one with: halftone save NAME" : names.joined(separator: "\n"))
 
     case "config":
         let cfg = try store.load(overrides: overrides)

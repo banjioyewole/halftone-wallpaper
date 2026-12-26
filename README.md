@@ -30,6 +30,19 @@ Still images (any `key=value` works as a one-off override):
 ./halftone render --time 3 --set-wallpaper          # capture mid-sweep and set as the static desktop picture
 ```
 
+## Saved looks
+
+Save the current settings under a name and switch back to them later. A running `live` changes over right away.
+
+```sh
+./halftone save xmas        # saves again over the same name to update it
+./halftone load xmas
+./halftone load previous    # back to what you had before the last load
+./halftone looks            # list them
+```
+
+`load` replaces every setting, not just the ones that differ. Looks are JSON files in `looks/`; delete a file to remove its look. They aren't tracked by git, and they point to your images rather than copying them.
+
 ## Use your own image
 
 Render a PNG from any HEIC, PNG or JPEG:

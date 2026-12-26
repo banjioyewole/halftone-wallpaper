@@ -20,6 +20,7 @@ final class LiveController: NSObject, MTKViewDelegate {
     }
 
     func run() {
+        setlinebuf(stdout)  // so a log file keeps up
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         buildWindows()

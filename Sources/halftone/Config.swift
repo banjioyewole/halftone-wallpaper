@@ -150,6 +150,64 @@ struct ConfigStore {
         try data.write(to: url, options: .atomic)
     }
 
+    // MARK: saved looks (copies of the config file, in `looks/` next to it)
+
+    /// Where `load` keeps the settings it replaced.
+    static let previousLook = "previous"
+
+    private var looksDir: URL { url.deletingLastPathComponent().appendingPathComponent("looks") }
+
+    private func lookURL(_ name: String) throws -> URL {
+        guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/") else {
+            throw ConfigError.invalid("'\(name)' can't be used as a look name")
+        }
+        return looksDir.appendingPathComponent(name + ".json")
+    }
+
+    func looks() -> [String] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: looksDir, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "json" }.map { $0.deletingPathExtension().lastPathComponent }.sorted()
+    }
+
+    /// The settings file as is, once it's known to be usable.
+    private func validData() throws -> Data {
+        guard FileManager.default.fileExists(atPath: url.path) else { return Data("{}".utf8) }
+        let data = try Data(contentsOf: url)
+        guard (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else {
+            throw ConfigError.invalid("\(url.path) is not valid JSON")
+        }
+        _ = try load()
+        return data
+    }
+
+    /// Returns whether a look of that name was replaced.
+    func saveLook(_ name: String) throws -> Bool {
+        guard name != Self.previousLook else {
+            throw ConfigError.invalid("'\(name)' is reserved for the settings `load` replaces; pick another name")
+        }
+        let look = try lookURL(name)
+        let data = try validData()
+        let existed = FileManager.default.fileExists(atPath: look.path)
+        try FileManager.default.createDirectory(at: looksDir, withIntermediateDirectories: true)
+        try data.write(to: look, options: .atomic)
+        return existed
+    }
+
+    /// Replaces all current settings with the look's, keeping the old ones as `previous`.
+    func loadLook(_ name: String) throws {
+        let look = try lookURL(name)
+        guard FileManager.default.fileExists(atPath: look.path) else {
+            let names = looks()
+            throw ConfigError.invalid("no look named '\(name)'. " + (names.isEmpty
+                ? "Save one with `halftone save NAME`." : "Saved looks: \(names.joined(separator: ", "))"))
+        }
+        let data = try ConfigStore(url: look).validData()
+        let current = (try? Data(contentsOf: url)) ?? Data("{}".utf8)
+        guard current != data else { return }
+        try current.write(to: lookURL(Self.previousLook), options: .atomic)
+        try data.write(to: url, options: .atomic)
+    }
+
     /// Converts "key=value" strings to the type of the default value for that key.
     static func apply(_ overrides: [String: String], to dict: inout [String: Any]) throws {
         let defaults = defaultsDict()
