@@ -54,7 +54,6 @@ final class LiveController: NSObject, MTKViewDelegate {
             let v = MTKView(frame: NSRect(origin: .zero, size: screen.frame.size), device: renderer.device)
             v.colorPixelFormat = Renderer.pixelFormat
             v.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
-            v.preferredFramesPerSecond = max(1, renderer.config.fps)
             v.framebufferOnly = true
             v.autoResizeDrawable = true
             v.delegate = self
@@ -63,12 +62,23 @@ final class LiveController: NSObject, MTKViewDelegate {
             w.orderFront(nil)
 
             // Stop drawing while the desktop is fully covered (full-screen apps, other Spaces).
-            NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: w, queue: .main) { [weak v, weak w] _ in
-                guard let v, let w else { return }
-                v.isPaused = !w.occlusionState.contains(.visible)
+            NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: w, queue: .main) { [weak self, weak w] _ in
+                guard let w else { return }
+                self?.updateDrawing(w)
             }
             return w
         }
+        windows.forEach(updateDrawing)
+    }
+
+    /// Run the frame timer only while something moves and the desktop is visible. A still picture is drawn on request.
+    func updateDrawing(_ w: NSWindow) {
+        guard let v = w.contentView as? MTKView else { return }
+        let animated = renderer.isAnimated
+        v.preferredFramesPerSecond = max(1, renderer.config.fps)
+        v.enableSetNeedsDisplay = !animated
+        v.isPaused = !animated || !w.occlusionState.contains(.visible)
+        if !animated { v.needsDisplay = true }
     }
 
     /// Watch the config's folder (editors and `halftone set` replace the file atomically).
@@ -93,7 +103,7 @@ final class LiveController: NSObject, MTKViewDelegate {
             do {
                 let cfg = try self.store.load(overrides: self.overrides)
                 try self.renderer.update(config: cfg, sourceURL: self.store.resolve(cfg.source))
-                for w in self.windows { (w.contentView as? MTKView)?.preferredFramesPerSecond = max(1, cfg.fps) }
+                self.windows.forEach(self.updateDrawing)
                 print("reloaded config")
             } catch {
                 fputs("config reload failed: \(error)\n", stderr)

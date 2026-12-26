@@ -87,6 +87,12 @@ final class Renderer {
         config = new
     }
 
+    /// Whether the picture changes over time. When it doesn't, one frame lasts until a setting or display changes.
+    var isAnimated: Bool {
+        let c = config
+        return (c.glow > 0 && c.glowSpeed != 0) || (c.sweepPeriod > 0 && c.sweepStrength > 0)
+    }
+
     // MARK: textures
 
     private func loadSource(_ url: URL) throws -> MTLTexture {
