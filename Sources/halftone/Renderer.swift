@@ -58,6 +58,7 @@ final class Renderer {
     private var sourceURL: URL?
     private var sourceTex: MTLTexture?
     private var masks: [String: TextMask] = [:]
+    private var samplers: [[MTLSamplerAddressMode]: MTLSamplerState] = [:]
     struct TextMask { let tex: MTLTexture; let capTop: Float; let baseline: Float }
     static let pixelFormat: MTLPixelFormat = .bgra8Unorm
 
@@ -91,6 +92,7 @@ final class Renderer {
     var isAnimated: Bool {
         let c = config
         return (c.glow > 0 && c.glowSpeed != 0) || (c.sweepPeriod > 0 && c.sweepStrength > 0)
+            || c.moveX != 0 || c.moveY != 0
     }
 
     // MARK: textures
@@ -163,6 +165,39 @@ final class Renderer {
         return tex
     }
 
+    /// How the source continues past its edges along one axis. A moving axis always repeats.
+    private func addressMode(move: Double) -> MTLSamplerAddressMode {
+        switch config.tile {
+        case .none: return move == 0 ? .clampToEdge : .repeat
+        case .repeat: return .repeat
+        case .mirror: return .mirrorRepeat
+        }
+    }
+
+    private func sourceSampler() -> MTLSamplerState {
+        let modes = [addressMode(move: config.moveX), addressMode(move: config.moveY)]
+        if let s = samplers[modes] { return s }
+        let d = MTLSamplerDescriptor()
+        d.minFilter = .linear
+        d.magFilter = .linear
+        d.mipFilter = .linear
+        d.sAddressMode = modes[0]
+        d.tAddressMode = modes[1]
+        let s = device.makeSamplerState(descriptor: d)!
+        samplers[modes] = s
+        return s
+    }
+
+    /// How far the source has drifted by `time`, as a fraction of its own width and height.
+    /// Wraps every two tiles, the period of a mirrored pair, to keep Float precision on long runs.
+    private func drift(time: Double, width: Int, height: Int, src: MTLTexture) -> SIMD2<Float> {
+        let w = Double(width), h = Double(height), sw = Double(src.width), sh = Double(src.height)
+        let scale = max(w / sw, h / sh) * max(config.zoom, 0.01)  // as in the shader
+        let px = time * h / scale
+        return SIMD2(Float((config.moveX * px / sw).truncatingRemainder(dividingBy: 2)),
+                     Float((config.moveY * px / sh).truncatingRemainder(dividingBy: 2)))
+    }
+
     // MARK: drawing
 
     func encode(into pass: MTLRenderPassDescriptor, commandBuffer cb: MTLCommandBuffer, width: Int, height: Int, time: Double) {
@@ -177,7 +212,7 @@ final class Renderer {
             accent: SIMD4(accent, 1), background: SIMD4(bg, 1), levels: parseLevels(c.levels),
             size: SIMD2(Float(width), Float(height)),
             srcSize: SIMD2(Float(src.width), Float(src.height)),
-            center: SIMD2(Float(c.centerX), Float(c.centerY)),
+            center: SIMD2(Float(c.centerX), Float(c.centerY)) - drift(time: time, width: width, height: height, src: src),
             gridOffset: SIMD2(Float(c.gridX), Float(c.gridY)) * k,
             zoom: Float(max(c.zoom, 0.01)),
             cell: max(2, Float(c.cell) * k),
@@ -200,6 +235,7 @@ final class Renderer {
         enc.setFragmentBytes(&p, length: MemoryLayout<Params>.stride, index: 0)
         enc.setFragmentTexture(src, index: 0)
         enc.setFragmentTexture(tm.tex, index: 1)
+        enc.setFragmentSamplerState(sourceSampler(), index: 0)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
     }

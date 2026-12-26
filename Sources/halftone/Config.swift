@@ -1,5 +1,9 @@
 import Foundation
 
+enum Tile: String, Codable {
+    case none, `repeat`, mirror
+}
+
 /// Every tunable of the halftone look. Missing keys in a config file fall back to these defaults.
 struct Config: Codable {
     /// Image to halftone (HEIC/PNG/JPEG/...). Relative paths resolve against the config file's folder.
@@ -47,6 +51,13 @@ struct Config: Codable {
     /// Values outside 0..1 are allowed; past the edge the source's border colour continues.
     var centerX: Double = 0.5
     var centerY: Double = 0.5
+    /// What lies past the source's edges: `none` continues the border colour, `repeat` tiles the image,
+    /// `mirror` tiles it with every other copy flipped so edges always meet. `zoom` below 1 shows more tiles.
+    var tile: Tile = .none
+    /// Drift of the source under the dots, in screen heights per second: positive is right / down.
+    /// With `tile=none`, the image repeats along the axis it moves on, so it never runs out.
+    var moveX: Double = 0
+    var moveY: Double = 0
     /// Colour of dots the sweep and embers light where the source is black.
     /// `image` takes it from the source's own colours nearby.
     var accent: String = "#E6283C"
@@ -144,6 +155,7 @@ struct ConfigStore {
         let defaults = defaultsDict()
         for (k, v) in overrides {
             guard let def = defaults[k] else { throw ConfigError.badKey(k) }
+            if k == "tile", Tile(rawValue: v) == nil { throw ConfigError.badValue(k, v) }
             if def is String { dict[k] = v; continue }
             guard let d = Double(v) else { throw ConfigError.badValue(k, v) }
             dict[k] = d

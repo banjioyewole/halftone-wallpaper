@@ -92,7 +92,8 @@ constant int ditherRank[2][2] = { {2, 0}, {1, 3} };
 fragment float4 fmain(VOut in [[stage_in]],
                       constant Params &P [[buffer(0)]],
                       texture2d<float> src  [[texture(0)]],
-                      texture2d<float> mask [[texture(1)]]) {
+                      texture2d<float> mask [[texture(1)]],
+                      sampler srcSampler    [[sampler(0)]]) {  // clamps, repeats or mirrors, per `tile`
     constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);
 
     float2 px = in.pos.xy - P.gridOffset;        // top-left origin
@@ -108,7 +109,7 @@ fragment float4 fmain(VOut in [[stage_in]],
     float2 shown = P.size / scale;
     float2 off = P.center * P.srcSize - shown * 0.5;
     float2 suv = (off + cc / scale) / P.srcSize;
-    float3 c = src.sample(s, suv, level(log2(max(P.cell / scale, 1.0)))).rgb;
+    float3 c = src.sample(srcSampler, suv, level(log2(max(P.cell / scale, 1.0)))).rgb;
 
     float mx = max(c.r, max(c.g, c.b));
     // Brightness = HSV value so saturated reds read as bright.
@@ -147,7 +148,7 @@ fragment float4 fmain(VOut in [[stage_in]],
     // Colour: the source's own hue, or the accent where the source is black or the embers cover it.
     float3 accent = P.accent.rgb;
     if (P.accentBlur > 0.0 && (mx < 0.115 || (g > 0.0 && mx < 0.5)))
-        accent = nearbyColour(src, s, suv, P.accentBlur * P.size.y / scale, P);
+        accent = nearbyColour(src, srcSampler, suv, P.accentBlur * P.size.y / scale, P);
     float2 dark = P.accentBlur > 0.0 ? float2(0.09, 0.115) : float2(0.02, 0.08);
     float3 hue = mix(accent, c / max(mx, 1e-4), smoothstep(dark.x, dark.y, mx));
     float hl = dot(hue, float3(0.2126, 0.7152, 0.0722));

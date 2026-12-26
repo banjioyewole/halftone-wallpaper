@@ -70,6 +70,17 @@ Brighter parts of your image get more dots, and dark parts stay black. `levels` 
 
 The four numbers are where each denser pattern starts, from 0 (black) to 1 (full brightness): sparse dots, checkerboard, mostly filled, solid. To fine-tune, start with the first one, since everything darker than it stays black.
 
+## Tiling and motion
+
+```sh
+./halftone set tile=repeat zoom=0.25           # a grid of small copies
+./halftone set tile=mirror moveX=0.02          # drift right, one screen height every 50 seconds
+./halftone set moveX=-0.03 moveY=0.01          # left and slightly down
+./halftone unset tile zoom moveX moveY         # back to one still image
+```
+
+The dots and text stay put while the image moves beneath them. If a repeated image shows a hard seam, use `tile=mirror`.
+
 ## Recreate the Raycast wallpaper
 
 No images are included in this repo. Download the `cube_prod.heic` wallpaper from Raycast, put it in this folder, and run `./halftone live` or `./halftone render`. It's the default `source`, so there's nothing to set.
@@ -94,6 +105,8 @@ Settings apply in this order, later ones winning: defaults, the image's preset, 
 | `minBright`, `maxBright`, `brightRange` | 0.6, 0.8, 0.2 | dot brightness: faintest (relative), brightest, and how fast it ramps above the first level |
 | `saturation` | 1.0 | color punch |
 | `zoom`, `centerX`, `centerY` | 1, 0.5, 0.5 | crop: zoom past fill-the-screen, and which source point (0..1, may go past the edge) sits at screen center |
+| `tile` | none | what lies past the image's edges: `none` continues the border color, `repeat` tiles the image, `mirror` flips every other copy so edges always meet. `zoom` sets the tile size: 0.5 is half of fill-the-screen |
+| `moveX`, `moveY` | 0, 0 | drift of the image under the dots, in screen heights per second: positive is right / down, negative left / up. With `tile=none` the image repeats along the axis it moves on, so it never runs out |
 | `accent`, `background` | #E6283C, #000000 | color of the sweep and embers over black areas, or `image` to pick it up from the art nearby; background |
 | `accentBlur` | 0.4 | with `accent=image`, how far around each dot to look for color, as a fraction of screen height. Lower follows the art more closely, higher is smoother |
 | `sweepPeriod` | 7 | seconds per loop (0 = no animation) |
@@ -105,5 +118,5 @@ Settings apply in this order, later ones winning: defaults, the image's preset, 
 ## How it works
 
 - **Engine:** a single Metal fragment shader (`Sources/halftone/Shader.metal`). Per cell it samples the source's average color at the matching mip level. Brightness (HSV value) is compared against that cell's threshold in the 2×2 dither, and the text mask dims cells inside the letters along a vertical gradient.
-- **Live mode:** one borderless window per display at the desktop window level. That puts it above the real wallpaper and below Finder's icons, and it ignores the mouse. It pauses while the desktop is fully covered, draws only when something changes if the sweep and embers are off, rebuilds when displays change, and watches the config file for changes.
+- **Live mode:** one borderless window per display at the desktop window level. That puts it above the real wallpaper and below Finder's icons, and it ignores the mouse. It pauses while the desktop is fully covered, draws only when something changes if the sweep, embers and motion are off, rebuilds when displays change, and watches the config file for changes.
 - **Why not a dynamic HEIC:** macOS's multi-image HEIC wallpapers switch images on a time-of-day, solar or light/dark schedule, checked only a few times an hour, so they can't play a loop. Apple's moving wallpapers only work for Apple's own videos, so a desktop-level window is the only way to animate. Use `./halftone render --set-wallpaper` to get a static frame that shows on the lock screen and in Mission Control.

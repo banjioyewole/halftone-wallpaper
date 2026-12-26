@@ -8,7 +8,7 @@ USAGE
   halftone render [key=value ...] [options]       Render one frame to PNG
       --out FILE        output path (default: out/<source>-halftone.png next to the config)
       --size WxH        pixel size (default: main display's native pixels)
-      --time SECONDS    point in the sweep loop to capture (default: 0, no band on screen)
+      --time SECONDS    point in the animation to capture (default: 0, no sweep band on screen)
       --set-wallpaper   also set the PNG as the static desktop picture on all displays
   halftone set key=value ...                      Save settings (a running `live` reloads instantly)
   halftone unset key ...                          Revert settings to defaults
