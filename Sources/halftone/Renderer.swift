@@ -28,6 +28,10 @@ struct Params {
     var sweepWidth: Float
     var sweepStrength: Float
     var sweepAngle: Float
+    var glow: Float
+    var glowHeight: Float
+    var glowTime: Float
+    var pad: Float = 0
 }
 
 enum RenderError: Error, CustomStringConvertible {
@@ -58,7 +62,7 @@ final class Renderer {
     static let pixelFormat: MTLPixelFormat = .bgra8Unorm
 
     init(config: Config, sourceURL: URL) throws {
-        precondition(MemoryLayout<Params>.stride == 144, "Params layout mismatch")
+        precondition(MemoryLayout<Params>.stride == 160, "Params layout mismatch")
         guard let dev = MTLCreateSystemDefaultDevice(), let q = dev.makeCommandQueue() else { throw RenderError.noDevice }
         device = dev
         queue = q
@@ -176,7 +180,9 @@ final class Renderer {
             dimTop: Float(c.textDimTop), dimBottom: Float(c.textDimBottom),
             time: Float(c.sweepPeriod > 0 ? time.truncatingRemainder(dividingBy: c.sweepPeriod) : 0),
             sweepPeriod: Float(c.sweepPeriod), sweepWidth: Float(c.sweepWidth),
-            sweepStrength: Float(c.sweepStrength), sweepAngle: Float(c.sweepAngle * .pi / 180))
+            sweepStrength: Float(c.sweepStrength), sweepAngle: Float(c.sweepAngle * .pi / 180),
+            glow: Float(c.glow), glowHeight: Float(c.glowHeight),
+            glowTime: Float((time * c.glowSpeed).truncatingRemainder(dividingBy: 512)))
         pass.colorAttachments[0].clearColor = MTLClearColor(red: Double(bg.x), green: Double(bg.y), blue: Double(bg.z), alpha: 1)
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store

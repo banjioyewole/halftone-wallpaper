@@ -34,7 +34,26 @@ struct Params {
     float  sweepWidth;
     float  sweepStrength;
     float  sweepAngle;  // radians
+    float  glow;        // ember strength, 0 = off
+    float  glowHeight;  // fraction of screen height
+    float  glowTime;    // seconds * speed, wraps at 512
+    float  pad;
 };
+
+static float hash(int2 p) {
+    uint h = uint(p.x) * 1597334677u ^ uint(p.y & 255) * 3812015801u;  // y repeats every 256 so the scroll loops cleanly
+    h ^= h >> 15; h *= 0x7feb352du;
+    h ^= h >> 15;
+    return float(h & 0xffffu) / 65535.0;
+}
+
+static float noise(float2 p) {
+    int2 i = int2(floor(p));
+    float2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + int2(1, 0)), f.x),
+               mix(hash(i + int2(0, 1)), hash(i + int2(1, 1)), f.x), f.y);
+}
 
 // 2x2 ordered dither, order and phase fitted to Raycast's halftone wallpaper ([row & 1][col & 1]):
 // 1 lit = top-right of each block, 2 = checkerboard, 3 = full row + every-other row, 4 = solid.
@@ -69,6 +88,17 @@ fragment float4 fmain(VOut in [[stage_in]],
 
     // Brightness = HSV value so saturated reds read as bright.
     float b = mx;
+
+    // Embers: accent-coloured light rising from the bottom edge, so text there has dots to be cut from.
+    if (P.glow > 0.0) {
+        float2 q = cc / P.size.y;
+        float n = 0.65 * noise(q * float2(5.0, 4.0) + float2(0.0, P.glowTime * 0.5))
+                + 0.35 * noise(q * float2(13.0, 9.0) + float2(40.0, P.glowTime));
+        float h = (1.0 - q.y) / max(P.glowHeight, 1e-3);  // 0 at the bottom edge, 1 at the glow's top
+        float g = P.glow * (1.0 - smoothstep(0.35, 1.0, h + (n - 0.5) * 0.7));
+        hue = mix(hue, P.accent.rgb, clamp(g * 2.0, 0.0, 1.0) * (1.0 - smoothstep(0.1, 0.5, mx)));
+        b = max(b, g);
+    }
 
     // Scanline sweep: a soft band, perpendicular to the travel direction, crossing the screen once per period.
     if (P.sweepPeriod > 0.0 && P.sweepStrength > 0.0) {

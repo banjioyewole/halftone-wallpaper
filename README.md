@@ -98,6 +98,7 @@ Settings apply in this order, later ones winning: defaults, the image's preset, 
 | `sweepPeriod` | 7 | seconds per loop (0 = no animation) |
 | `sweepWidth`, `sweepStrength` | 0.09, 0.45 | band size and brightness |
 | `sweepAngle` | -50 | direction of travel in degrees; -50 crosses the 40° stripes, 40 runs along them |
+| `glow`, `glowHeight`, `glowSpeed` | 0, 0.5, 1 | embers rising from the bottom in the `accent` color, which make text visible over dark images: strength (0 = off, try 0.6), height as a fraction of the screen, flicker speed |
 | `fps` | 60 | live frame rate |
 
 ## How it works

@@ -61,6 +61,14 @@ struct Config: Codable {
     /// Direction of travel in degrees (0 = rightwards, 90 = downwards; -50 sweeps across the 40° stripes).
     var sweepAngle: Double = -50
 
+    // Embers rising from the bottom edge, in the accent colour
+    /// Strength. 0 = off; 0.6 gives text at the bottom a solid bed of dots.
+    var glow: Double = 0
+    /// How far up the glow reaches, as a fraction of screen height.
+    var glowHeight: Double = 0.5
+    /// Flicker speed. 0 = still.
+    var glowSpeed: Double = 1
+
     var fps: Int = 60
 }
 
